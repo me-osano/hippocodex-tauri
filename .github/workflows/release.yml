@@ -78,8 +78,15 @@ jobs:
         run: |
           if [ -z "$KEY" ]; then
             echo "::warning::No TAURI_SIGNING_PRIVATE_KEY secret: this release carries no signed update artifacts."
+            # The bundler hard-fails when tauri.conf.json embeds an
+            # updater pubkey but no private key is available, so
+            # explicitly disable updater artifacts for this run;
+            # the AppImage still bundles and publishes unsigned.
+            printf '{"bundle":{"createUpdaterArtifacts":false}}' > "$RUNNER_TEMP/no-updater.json"
+            echo "TAURI_ARGS_CONFIG=--config $RUNNER_TEMP/no-updater.json" >> "$GITHUB_ENV"
             exit 0
           fi
+          echo "TAURI_ARGS_CONFIG=" >> "$GITHUB_ENV"
           # The bundler strictly base64-decodes the env value; secrets
           # pasted with stray characters (trailing %, surrounding
           # prose) fail with "Invalid symbol ... offset N". Keep only
@@ -114,5 +121,5 @@ jobs:
           releaseBody: "See docs/RELEASING.md and the feature guides in docs/feature/."
           releaseDraft: ${{ github.event_name == 'workflow_dispatch' && inputs.draft || false }}
           prerelease: false
-          args: --features ocr --bundles appimage
-          includeUpdaterJson: true
+          args: --features ocr --bundles appimage ${{ env.TAURI_ARGS_CONFIG }}
+          includeUpdaterJson: ${{ env.TAURI_SIGNING_PRIVATE_KEY != '' }}
